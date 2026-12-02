@@ -1,5 +1,5 @@
 
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useLocation } from "react-router-dom";
 
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -8,16 +8,18 @@ import AdminRoute from "./components/AdminRoute";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
-import Dashboard from "./pages/Dashboard";
+import Profile from "./pages/Profile";
 import Sessions from "./pages/Sessions";
 import SessionDetails from "./pages/SessionDetails";
 import Championship from "./pages/Championship";
 import Admin from "./pages/Admin";
 
 function App() {
+    const location = useLocation();
+
     return (
         <>
-            <Navbar />
+            {location.pathname !== "/" && <Navbar />}
 
             <Routes>
                 {/* Public routes */}
@@ -30,7 +32,7 @@ function App() {
                     path="/profile"
                     element={
                         <ProtectedRoute>
-                            <Dashboard />
+                            <Profile />
                         </ProtectedRoute>
                     }
                 />
