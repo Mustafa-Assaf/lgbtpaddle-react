@@ -1,29 +1,66 @@
 
-import { useState, useEffect, useContext } from "react"
+
+import { useState, useEffect } from "react"
 import axios from "axios"
 import { useParams, Link } from "react-router-dom"
-import { AuthContext } from "../context/AuthContext"
 
 const API_URL = import.meta.env.VITE_API_URL
 
 function SessionDetails() {
     const { sessionId } = useParams()
-    const { user } = useContext(AuthContext)
 
     const [session, setSession] = useState(null)
     const [comments, setComments] = useState([])
+    const [bookedSlots, setBookedSlots] = useState([])
     const [message, setMessage] = useState("")
     const [errorMessage, setErrorMessage] = useState(undefined)
 
-    useEffect(() => {
+    const token = localStorage.getItem("authToken")
+
+    // Authentication headers
+
+    const headers = {
+        Authorization: `Bearer ${token}`
+    }
+
+    // Get session information
+
+    const refreshSession = () => {
         axios
             .get(`${API_URL}/sessions/${sessionId}`)
             .then((response) => {
                 setSession(response.data)
             })
             .catch((error) => {
-                setErrorMessage(error.response.data.message)
+                setErrorMessage(
+                    error.response?.data?.message || "Unable to load session"
+                )
             })
+    }
+
+    // Get the player's existing bookings
+
+    const getBookings = () => {
+        axios
+            .get(`${API_URL}/bookings?sessionId=${sessionId}`, {
+                headers: headers
+            })
+            .then((response) => {
+                const slotIds = response.data.map((booking) => booking.slotId)
+                setBookedSlots(slotIds)
+            })
+            .catch((error) => {
+                setErrorMessage(
+                    error.response?.data?.message || "Unable to load bookings"
+                )
+            })
+    }
+
+    // Load session, bookings and comments
+
+    useEffect(() => {
+        refreshSession()
+        getBookings()
 
         axios
             .get(`${API_URL}/comments/${sessionId}`)
@@ -31,9 +68,13 @@ function SessionDetails() {
                 setComments(response.data)
             })
             .catch((error) => {
-                setErrorMessage(error.response.data.message)
+                setErrorMessage(
+                    error.response?.data?.message || "Unable to load comments"
+                )
             })
     }, [sessionId])
+
+    // Book a time slot
 
     const handleBooking = (slotId) => {
         const requestBody = {
@@ -42,15 +83,27 @@ function SessionDetails() {
         }
 
         axios
-            .post(`${API_URL}/bookings`, requestBody)
+            .post(`${API_URL}/bookings`, requestBody, {
+                headers: headers
+            })
             .then((response) => {
                 alert("Your booking was successful!")
+
+                setErrorMessage(undefined)
+
+                getBookings()
+                refreshSession()
             })
             .catch((error) => {
-                const errorDescription = error.response.data.message
-                setErrorMessage(errorDescription)
+                const errorDescription = error.response?.data?.message
+
+                setErrorMessage(
+                    errorDescription || "Unable to make booking"
+                )
             })
     }
+
+    // Post a comment
 
     const handleCommentSubmit = (e) => {
         e.preventDefault()
@@ -61,14 +114,20 @@ function SessionDetails() {
         }
 
         axios
-            .post(`${API_URL}/comments`, requestBody)
+            .post(`${API_URL}/comments`, requestBody, {
+                headers: headers
+            })
             .then((response) => {
                 setComments([...comments, response.data])
                 setMessage("")
+                setErrorMessage(undefined)
             })
             .catch((error) => {
-                const errorDescription = error.response.data.message
-                setErrorMessage(errorDescription)
+                const errorDescription = error.response?.data?.message
+
+                setErrorMessage(
+                    errorDescription || "Unable to post comment"
+                )
             })
     }
 
@@ -88,6 +147,8 @@ function SessionDetails() {
                     ← Back to Upcoming Games
                 </Link>
 
+                {/* Session information */}
+
                 <div className="bg-white rounded-xl shadow-sm p-8 mb-8">
 
                     <h1 className="text-3xl font-bold text-gray-800 mb-4">
@@ -98,11 +159,21 @@ function SessionDetails() {
                         Date: {new Date(session.date).toLocaleDateString()}
                     </p>
 
-                    <p className="text-gray-600">
+                    <p className="text-gray-600 mb-2">
                         Location: {session.club?.location || "See club details"}
                     </p>
 
+                    <p className="text-gray-600 mb-2">
+                        Address: {session.club?.address || "Not provided"}
+                    </p>
+
+                    <p className="text-gray-600">
+                        Price: €{session.price}
+                    </p>
+
                 </div>
+
+                {/* Available time slots */}
 
                 <div className="bg-white rounded-xl shadow-sm p-8 mb-8">
 
@@ -125,16 +196,25 @@ function SessionDetails() {
                                     </p>
 
                                     <p className="text-gray-500 text-sm">
-                                        {slot.status}
+                                        {slot.status || "open"}
                                     </p>
                                 </div>
 
                                 <button
                                     onClick={() => handleBooking(slot._id)}
-                                    disabled={slot.status !== "open"}
-                                    className="bg-[#0877B9] text-white px-4 py-2 rounded-lg disabled:bg-gray-300"
+                                    disabled={
+                                        bookedSlots.includes(slot._id) ||
+                                        slot.status === "cancelled" ||
+                                        slot.status === "completed" ||
+                                        slot.status === "full"
+                                    }
+                                    className="bg-[#0877B9] hover:bg-[#06649D] text-white px-4 py-2 rounded-lg disabled:bg-gray-300"
                                 >
-                                    Book
+                                    {bookedSlots.includes(slot._id)
+                                        ? "Booked"
+                                        : slot.status === "full"
+                                            ? "Full"
+                                            : "Book"}
                                 </button>
 
                             </div>
@@ -144,6 +224,8 @@ function SessionDetails() {
                     </div>
 
                 </div>
+
+                {/* Comments */}
 
                 <div className="bg-white rounded-xl shadow-sm p-8">
 
@@ -211,3 +293,4 @@ function SessionDetails() {
 }
 
 export default SessionDetails
+

@@ -3,7 +3,7 @@ import {AuthContext} from "../context/AuthContext";
 import {useContext} from "react";
 
 function AdminRoute({children}){
-    const {isLoggedIn, isLoading} = useContext(AuthContext)
+    const {isLoggedIn, isLoading, user} = useContext(AuthContext)
     
     if (isLoading) return <p>Loading....</p>;
 
