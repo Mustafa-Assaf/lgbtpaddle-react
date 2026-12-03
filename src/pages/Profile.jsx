@@ -10,10 +10,16 @@ function Profile() {
     const { user } = useContext(AuthContext);
 
     const [upcomingBookings, setUpcomingBookings] = useState([]);
+    const [championshipStats, setChampionshipStats] = useState(null);
+
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState("");
 
     useEffect(() => {
+        if (!user?._id) {
+            return;
+        }
+
         const token = localStorage.getItem("authToken");
 
         Promise.all([
@@ -22,11 +28,23 @@ function Profile() {
                     Authorization: `Bearer ${token}`
                 }
             }),
-            axios.get(`${API_URL}/sessions`)
+            axios.get(`${API_URL}/sessions`),
+            axios.get(`${API_URL}/leaderboard`)
         ])
             .then((responses) => {
                 const bookings = responses[0].data;
                 const sessions = responses[1].data;
+                const leaderboard = responses[2].data;
+
+                // Find the logged-in user's championship statistics
+
+                const playerStats = leaderboard.find((player) => {
+                    return player.user?._id === user._id;
+                });
+
+                setChampionshipStats(playerStats || null);
+
+                // Find upcoming bookings
 
                 const today = new Date();
                 today.setHours(0, 0, 0, 0);
@@ -79,11 +97,16 @@ function Profile() {
                 setIsLoading(false);
             })
             .catch((error) => {
-                console.log("Error loading profile bookings:", error);
-                setErrorMessage("Unable to load your upcoming games.");
+                console.log("Error loading profile:", error);
+
+                setErrorMessage(
+                    "Unable to load your profile information."
+                );
+
                 setIsLoading(false);
             });
-    }, []);
+
+    }, [user]);
 
     return (
         <div className="min-h-screen bg-gray-50 px-8 py-10">
@@ -138,8 +161,16 @@ function Profile() {
                         </p>
 
                         <h2 className="text-3xl font-bold text-[#073B3A]">
-                            -
+                            {isLoading
+                                ? "..."
+                                : championshipStats
+                                    ? `#${championshipStats.rank}`
+                                    : "-"}
                         </h2>
+
+                        <p className="text-sm text-gray-500 mt-1">
+                            {championshipStats?.points || 0} points
+                        </p>
                     </div>
 
                     <div className="bg-white rounded-xl shadow-sm p-6">
@@ -148,11 +179,23 @@ function Profile() {
                         </p>
 
                         <h2 className="text-3xl font-bold text-[#073B3A]">
-                            0
+                            {isLoading
+                                ? "..."
+                                : championshipStats?.totalGames ?? 0}
                         </h2>
+
+                        <p className="text-sm text-gray-500 mt-1">
+                            {championshipStats?.totalWins ?? 0} wins
+                        </p>
                     </div>
 
                 </div>
+
+                {errorMessage && (
+                    <p className="text-red-500 mb-6">
+                        {errorMessage}
+                    </p>
+                )}
 
                 {/* Upcoming Games */}
 
@@ -165,12 +208,6 @@ function Profile() {
                     {isLoading && (
                         <p className="text-gray-500">
                             Loading your bookings...
-                        </p>
-                    )}
-
-                    {errorMessage && (
-                        <p className="text-red-500">
-                            {errorMessage}
                         </p>
                     )}
 
@@ -201,7 +238,9 @@ function Profile() {
                                     </p>
 
                                     <p className="text-gray-700 font-medium">
-                                        {new Date(booking.session.date).toLocaleDateString(
+                                        {new Date(
+                                            booking.session.date
+                                        ).toLocaleDateString(
                                             "en-GB",
                                             {
                                                 weekday: "short",
@@ -250,7 +289,9 @@ function Profile() {
                         </p>
 
                         <p className="text-gray-500 mt-1">
-                            {new Date(upcomingBookings[0].session.date).toLocaleDateString(
+                            {new Date(
+                                upcomingBookings[0].session.date
+                            ).toLocaleDateString(
                                 "en-GB",
                                 {
                                     weekday: "long",
