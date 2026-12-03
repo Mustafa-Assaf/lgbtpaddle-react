@@ -15,12 +15,16 @@ function Profile() {
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState("");
 
+    // Load profile information
+
     useEffect(() => {
         if (!user?._id) {
             return;
         }
 
         const token = localStorage.getItem("authToken");
+
+        setIsLoading(true);
 
         Promise.all([
             axios.get(`${API_URL}/bookings`, {
@@ -82,6 +86,8 @@ function Profile() {
                     });
                 });
 
+                // Sort bookings by date and start time
+
                 playerBookings.sort((a, b) => {
                     const dateDifference =
                         new Date(a.session.date) - new Date(b.session.date);
@@ -94,6 +100,7 @@ function Profile() {
                 });
 
                 setUpcomingBookings(playerBookings);
+                setErrorMessage("");
                 setIsLoading(false);
             })
             .catch((error) => {
@@ -107,6 +114,44 @@ function Profile() {
             });
 
     }, [user]);
+
+    // Cancel a reservation
+
+    const handleCancelBooking = (bookingId) => {
+        const confirmed = window.confirm(
+            "Are you sure you want to cancel this reservation?"
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        const token = localStorage.getItem("authToken");
+
+        axios
+            .delete(`${API_URL}/bookings/${bookingId}`, {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            })
+            .then(() => {
+                // Remove the cancelled booking from the page
+
+                setUpcomingBookings((previousBookings) =>
+                    previousBookings.filter((booking) => {
+                        return booking._id !== bookingId;
+                    })
+                );
+
+                setErrorMessage("");
+            })
+            .catch((error) => {
+                setErrorMessage(
+                    error.response?.data?.message ||
+                    "Unable to cancel reservation."
+                );
+            });
+    };
 
     return (
         <div className="min-h-screen bg-gray-50 px-8 py-10">
@@ -125,8 +170,8 @@ function Profile() {
 
                 <div className="bg-white rounded-xl shadow-sm p-6 mb-8 flex items-center gap-5">
 
-                    <div className="w-20 h-20 rounded-full bg-[#073B3A] text-white flex items-center justify-center text-3xl">
-                        {user?.name?.charAt(0)}
+                    <div className="w-20 h-20 rounded-full bg-[#073B3A] text-white flex items-center justify-center text-3xl font-bold">
+                        {user?.name?.charAt(0).toUpperCase()}
                     </div>
 
                     <div>
@@ -167,10 +212,6 @@ function Profile() {
                                     ? `#${championshipStats.rank}`
                                     : "-"}
                         </h2>
-
-                        <p className="text-sm text-gray-500 mt-1">
-                            {championshipStats?.points || 0} points
-                        </p>
                     </div>
 
                     <div className="bg-white rounded-xl shadow-sm p-6">
@@ -211,7 +252,7 @@ function Profile() {
                         </p>
                     )}
 
-                    {!isLoading && !errorMessage && upcomingBookings.length === 0 && (
+                    {!isLoading && upcomingBookings.length === 0 && (
                         <p className="text-gray-500">
                             You haven't booked any upcoming games yet.
                         </p>
@@ -260,12 +301,28 @@ function Profile() {
                                     </p>
                                 </div>
 
-                                <Link
-                                    to={`/sessions/${booking.session._id}`}
-                                    className="bg-[#0877B9] hover:bg-[#06649D] text-white px-5 py-2 rounded-lg font-medium text-center transition-colors"
-                                >
-                                    View Game
-                                </Link>
+                                {/* Booking actions */}
+
+                                <div className="flex flex-col sm:flex-row gap-3">
+
+                                    <Link
+                                        to={`/sessions/${booking.session._id}`}
+                                        className="bg-[#0877B9] hover:bg-[#06649D] text-white px-5 py-2 rounded-lg font-medium text-center transition-colors"
+                                    >
+                                        View Game
+                                    </Link>
+
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            handleCancelBooking(booking._id)
+                                        }
+                                        className="bg-red-100 hover:bg-red-200 text-red-700 px-5 py-2 rounded-lg font-medium transition-colors"
+                                    >
+                                        Cancel Reservation
+                                    </button>
+
+                                </div>
 
                             </div>
 
@@ -315,3 +372,4 @@ function Profile() {
 }
 
 export default Profile;
+

@@ -1,10 +1,13 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useContext } from "react";
 import axios from "axios";
+import { AuthContext } from "../context/AuthContext";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
 function Championship() {
+    const { user } = useContext(AuthContext);
+
     const [leaderboard, setLeaderboard] = useState([]);
     const [errorMessage, setErrorMessage] = useState("");
 
@@ -15,11 +18,10 @@ function Championship() {
                 setLeaderboard(response.data);
             })
             .catch((error) => {
-                const errorDescription =
+                setErrorMessage(
                     error.response?.data?.message ||
-                    "Unable to load championship standings.";
-
-                setErrorMessage(errorDescription);
+                    "Unable to load championship standings"
+                );
             });
     }, []);
 
@@ -42,38 +44,49 @@ function Championship() {
                     </p>
                 )}
 
-                <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+                <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
 
-                    <div className="overflow-x-auto">
+                    <table className="w-full text-left">
 
-                        <table className="w-full text-left">
+                        <thead className="bg-[#0877B9] text-white">
+                            <tr>
+                                <th className="p-4">Rank</th>
+                                <th className="p-4">Player</th>
+                                <th className="p-4">Played</th>
+                                <th className="p-4">Wins</th>
+                                <th className="p-4">Losses</th>
+                                <th className="p-4">Win %</th>
+                            </tr>
+                        </thead>
 
-                            <thead className="bg-[#0877B9] text-white">
-                                <tr>
-                                    <th className="p-4">Rank</th>
-                                    <th className="p-4">Player</th>
-                                    <th className="p-4">Played</th>
-                                    <th className="p-4">Wins</th>
-                                    <th className="p-4">Losses</th>
-                                    <th className="p-4">Points</th>
-                                    <th className="p-4">Win %</th>
-                                </tr>
-                            </thead>
+                        <tbody>
 
-                            <tbody>
+                            {leaderboard.map((player) => {
 
-                                {leaderboard.map((player) => (
+                                const isCurrentUser =
+                                    player.user?._id === user?._id;
 
+                                return (
                                     <tr
-                                        key={player.user?._id}
-                                        className="border-b hover:bg-blue-50"
+                                        key={player.user._id}
+                                        className={`border-b transition-colors ${
+                                            isCurrentUser
+                                                ? "bg-blue-50 border-l-4 border-l-[#0877B9]"
+                                                : "hover:bg-gray-50"
+                                        }`}
                                     >
+
                                         <td className="p-4 font-bold">
                                             #{player.rank}
+                                            {isCurrentUser && (
+                                                <span className="ml-2 text-xs text-[#0877B9]">
+                                                    You
+                                                </span>
+                                            )}
                                         </td>
 
                                         <td className="p-4 font-semibold">
-                                            {player.user?.name || "Player"}
+                                            {player.user.name}
                                         </td>
 
                                         <td className="p-4">
@@ -88,22 +101,17 @@ function Championship() {
                                             {player.totalLosses}
                                         </td>
 
-                                        <td className="p-4 font-bold text-[#0877B9]">
-                                            {player.points}
+                                        <td className="p-4 font-semibold">
+                                            {player.winPercentage.toFixed(1)}%
                                         </td>
 
-                                        <td className="p-4">
-                                            {player.winPercentage}%
-                                        </td>
                                     </tr>
+                                );
+                            })}
 
-                                ))}
+                        </tbody>
 
-                            </tbody>
-
-                        </table>
-
-                    </div>
+                    </table>
 
                     {leaderboard.length === 0 && !errorMessage && (
                         <p className="text-center text-gray-500 p-8">
@@ -114,7 +122,7 @@ function Championship() {
                 </div>
 
                 <p className="text-gray-500 text-sm mt-4">
-                    Players earn 3 points for a win. Rankings update automatically when an admin records a result.
+                    Rankings update automatically when an admin updates a player's results.
                 </p>
 
             </div>
@@ -124,3 +132,4 @@ function Championship() {
 }
 
 export default Championship;
+

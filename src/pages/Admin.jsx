@@ -7,9 +7,12 @@ const API_URL = import.meta.env.VITE_API_URL;
 function Admin() {
     const [sessions, setSessions] = useState([]);
     const [clubs, setClubs] = useState([]);
+    const [players, setPlayers] = useState([]);
+
     const [club, setClub] = useState("");
     const [date, setDate] = useState("");
     const [price, setPrice] = useState("");
+
     const [slots, setSlots] = useState([
         {
             startTime: "",
@@ -18,10 +21,22 @@ function Admin() {
         }
     ]);
 
+    // Championship management state
+
+    const [selectedPlayer, setSelectedPlayer] = useState("");
+    const [wins, setWins] = useState("0");
+    const [losses, setLosses] = useState("0");
+
     const [errorMessage, setErrorMessage] = useState("");
     const [successMessage, setSuccessMessage] = useState("");
 
     const token = localStorage.getItem("authToken");
+
+    const headers = {
+        Authorization: `Bearer ${token}`
+    };
+
+    // Load sessions, clubs and championship players
 
     useEffect(() => {
         axios
@@ -29,7 +44,7 @@ function Admin() {
             .then((response) => {
                 setSessions(response.data);
             })
-            .catch((error) => {
+            .catch(() => {
                 setErrorMessage("Unable to load sessions.");
             });
 
@@ -38,10 +53,21 @@ function Admin() {
             .then((response) => {
                 setClubs(response.data);
             })
-            .catch((error) => {
+            .catch(() => {
                 setErrorMessage("Unable to load clubs.");
             });
+
+        axios
+            .get(`${API_URL}/leaderboard`)
+            .then((response) => {
+                setPlayers(response.data);
+            })
+            .catch(() => {
+                setErrorMessage("Unable to load players.");
+            });
     }, []);
+
+    // Create and manage time slots
 
     const handleSlotChange = (index, field, value) => {
         const updatedSlots = [...slots];
@@ -70,6 +96,8 @@ function Admin() {
         setSlots(updatedSlots);
     };
 
+    // Create a session
+
     const handleCreateSession = (e) => {
         e.preventDefault();
 
@@ -83,7 +111,10 @@ function Admin() {
         });
 
         if (invalidSlot) {
-            setErrorMessage("Please check the time slots. End time must be after start time.");
+            setErrorMessage(
+                "Please check the time slots. End time must be after start time."
+            );
+            setSuccessMessage("");
             return;
         }
 
@@ -101,9 +132,7 @@ function Admin() {
 
         axios
             .post(`${API_URL}/sessions`, requestBody, {
-                headers: {
-                    Authorization: `Bearer ${token}`
-                }
+                headers: headers
             })
             .then((response) => {
                 setSessions((previousSessions) => [
@@ -114,6 +143,7 @@ function Admin() {
                 setClub("");
                 setDate("");
                 setPrice("");
+
                 setSlots([
                     {
                         startTime: "",
@@ -124,19 +154,18 @@ function Admin() {
 
                 setErrorMessage("");
                 setSuccessMessage("Game created successfully!");
-
-                setTimeout(() => {
-                    setSuccessMessage("");
-                }, 3000);
             })
             .catch((error) => {
                 const errorDescription =
-                    error.response?.data?.message || "Unable to create game.";
+                    error.response?.data?.message ||
+                    "Unable to create game.";
 
                 setErrorMessage(errorDescription);
                 setSuccessMessage("");
             });
     };
+
+    // Delete a session
 
     const handleDeleteSession = (sessionId) => {
         const confirmed = window.confirm(
@@ -149,9 +178,7 @@ function Admin() {
 
         axios
             .delete(`${API_URL}/sessions/${sessionId}`, {
-                headers: {
-                    Authorization: `Bearer ${token}`
-                }
+                headers: headers
             })
             .then(() => {
                 setSessions((previousSessions) =>
@@ -162,14 +189,113 @@ function Admin() {
 
                 setSuccessMessage("Game deleted successfully!");
                 setErrorMessage("");
-
-                setTimeout(() => {
-                    setSuccessMessage("");
-                }, 3000);
             })
             .catch((error) => {
                 const errorDescription =
-                    error.response?.data?.message || "Unable to delete game.";
+                    error.response?.data?.message ||
+                    "Unable to delete game.";
+
+                setErrorMessage(errorDescription);
+                setSuccessMessage("");
+            });
+    };
+
+    // Select a player and load their current statistics
+
+    const handleSelectPlayer = (userId) => {
+        setSelectedPlayer(userId);
+
+        const player = players.find((item) => {
+            return item.user._id === userId;
+        });
+
+        if (player) {
+            setWins(String(player.totalWins));
+            setLosses(String(player.totalLosses));
+        } else {
+            setWins("0");
+            setLosses("0");
+        }
+
+        setErrorMessage("");
+        setSuccessMessage("");
+    };
+
+    // Calculate games played and win percentage
+
+    const totalGames = Number(wins || 0) + Number(losses || 0);
+
+    const winPercentage = totalGames > 0
+        ? (Number(wins || 0) / totalGames) * 100
+        : 0;
+
+    // Save a player's championship statistics
+
+    const handleUpdateStanding = (e) => {
+        e.preventDefault();
+
+        if (!selectedPlayer) {
+            setErrorMessage("Please select a player.");
+            return;
+        }
+
+        const winsNumber = Number(wins);
+        const lossesNumber = Number(losses);
+
+        if (
+            !Number.isInteger(winsNumber) ||
+            !Number.isInteger(lossesNumber) ||
+            winsNumber < 0 ||
+            lossesNumber < 0
+        ) {
+            setErrorMessage(
+                "Wins and losses must be whole numbers greater than or equal to zero."
+            );
+            return;
+        }
+
+        const requestBody = {
+            wins: winsNumber,
+            losses: lossesNumber
+        };
+
+        axios
+            .put(
+                `${API_URL}/leaderboard/${selectedPlayer}`,
+                requestBody,
+                {
+                    headers: headers
+                }
+            )
+            .then((response) => {
+                // Update the player statistics in the admin page
+
+                setPlayers((previousPlayers) =>
+                    previousPlayers.map((player) => {
+                        if (player.user._id === selectedPlayer) {
+                            return {
+                                ...player,
+                                totalWins: response.data.standing.totalWins,
+                                totalLosses: response.data.standing.totalLosses,
+                                totalGames: response.data.standing.totalGames,
+                                winPercentage: response.data.standing.winPercentage
+                            };
+                        }
+
+                        return player;
+                    })
+                );
+
+                setSuccessMessage(
+                    "Championship standing updated successfully!"
+                );
+
+                setErrorMessage("");
+            })
+            .catch((error) => {
+                const errorDescription =
+                    error.response?.data?.message ||
+                    "Unable to update championship standing.";
 
                 setErrorMessage(errorDescription);
                 setSuccessMessage("");
@@ -186,7 +312,7 @@ function Admin() {
                 </h1>
 
                 <p className="text-gray-500 mb-8">
-                    Create and manage PadelGBT sessions.
+                    Create and manage PadelGBT sessions and championship standings.
                 </p>
 
                 {successMessage && (
@@ -209,7 +335,10 @@ function Admin() {
                         Create New Game
                     </h2>
 
-                    <form onSubmit={handleCreateSession} className="space-y-5">
+                    <form
+                        onSubmit={handleCreateSession}
+                        className="space-y-5"
+                    >
 
                         <div>
                             <label className="block font-semibold text-gray-700 mb-2">
@@ -225,7 +354,10 @@ function Admin() {
                                 <option value="">Select a club</option>
 
                                 {clubs.map((club) => (
-                                    <option key={club._id} value={club._id}>
+                                    <option
+                                        key={club._id}
+                                        value={club._id}
+                                    >
                                         {club.name}
                                     </option>
                                 ))}
@@ -294,7 +426,9 @@ function Admin() {
                                             {slots.length > 1 && (
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleRemoveSlot(index)}
+                                                    onClick={() =>
+                                                        handleRemoveSlot(index)
+                                                    }
                                                     className="text-red-500 hover:text-red-700 font-medium"
                                                 >
                                                     Remove
@@ -313,7 +447,11 @@ function Admin() {
                                                     type="time"
                                                     value={slot.startTime}
                                                     onChange={(e) =>
-                                                        handleSlotChange(index, "startTime", e.target.value)
+                                                        handleSlotChange(
+                                                            index,
+                                                            "startTime",
+                                                            e.target.value
+                                                        )
                                                     }
                                                     className="w-full border rounded-lg p-3"
                                                     required
@@ -329,7 +467,11 @@ function Admin() {
                                                     type="time"
                                                     value={slot.endTime}
                                                     onChange={(e) =>
-                                                        handleSlotChange(index, "endTime", e.target.value)
+                                                        handleSlotChange(
+                                                            index,
+                                                            "endTime",
+                                                            e.target.value
+                                                        )
                                                     }
                                                     className="w-full border rounded-lg p-3"
                                                     required
@@ -345,7 +487,11 @@ function Admin() {
                                                     type="number"
                                                     value={slot.maxPlayers}
                                                     onChange={(e) =>
-                                                        handleSlotChange(index, "maxPlayers", e.target.value)
+                                                        handleSlotChange(
+                                                            index,
+                                                            "maxPlayers",
+                                                            e.target.value
+                                                        )
                                                     }
                                                     className="w-full border rounded-lg p-3"
                                                     min="1"
@@ -365,6 +511,127 @@ function Admin() {
                             className="bg-[#0877B9] hover:bg-[#06649D] text-white px-6 py-3 rounded-lg font-semibold"
                         >
                             Create Game
+                        </button>
+
+                    </form>
+
+                </div>
+
+                {/* Individual championship management */}
+
+                <div className="bg-white rounded-xl shadow-sm p-8 mb-8">
+
+                    <h2 className="text-xl font-bold text-gray-800 mb-2">
+                        Championship Management
+                    </h2>
+
+                    <p className="text-gray-500 mb-6">
+                        Select an individual player and update their total wins and losses.
+                    </p>
+
+                    <form
+                        onSubmit={handleUpdateStanding}
+                        className="space-y-5"
+                    >
+
+                        {/* Select player */}
+
+                        <div>
+                            <label className="block font-semibold text-gray-700 mb-2">
+                                Player
+                            </label>
+
+                            <select
+                                value={selectedPlayer}
+                                onChange={(e) =>
+                                    handleSelectPlayer(e.target.value)
+                                }
+                                className="w-full border rounded-lg p-3"
+                                required
+                            >
+                                <option value="">Select a player</option>
+
+                                {players.map((player) => (
+                                    <option
+                                        key={player.user._id}
+                                        value={player.user._id}
+                                    >
+                                        {player.user.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* Wins and losses */}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+                            <div>
+                                <label className="block font-semibold text-gray-700 mb-2">
+                                    Wins
+                                </label>
+
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={wins}
+                                    onChange={(e) => setWins(e.target.value)}
+                                    className="w-full border rounded-lg p-3"
+                                    required
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block font-semibold text-gray-700 mb-2">
+                                    Losses
+                                </label>
+
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={losses}
+                                    onChange={(e) => setLosses(e.target.value)}
+                                    className="w-full border rounded-lg p-3"
+                                    required
+                                />
+                            </div>
+
+                        </div>
+
+                        {/* Automatically calculated statistics */}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+                            <div className="bg-gray-50 rounded-lg p-5">
+                                <p className="text-gray-500 mb-2">
+                                    Games Played
+                                </p>
+
+                                <p className="text-3xl font-bold text-gray-800">
+                                    {totalGames}
+                                </p>
+                            </div>
+
+                            <div className="bg-gray-50 rounded-lg p-5">
+                                <p className="text-gray-500 mb-2">
+                                    Win Percentage
+                                </p>
+
+                                <p className="text-3xl font-bold text-green-600">
+                                    {winPercentage.toFixed(1)}%
+                                </p>
+                            </div>
+
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={!selectedPlayer}
+                            className="bg-[#0877B9] hover:bg-[#06649D] disabled:bg-gray-300 text-white px-6 py-3 rounded-lg font-semibold"
+                        >
+                            Save Player Statistics
                         </button>
 
                     </form>
@@ -397,8 +664,10 @@ function Admin() {
 
                                 {sessions.map((session) => (
 
-                                    <tr key={session._id} className="border-b">
-
+                                    <tr
+                                        key={session._id}
+                                        className="border-b"
+                                    >
                                         <td className="p-4">
                                             {new Date(session.date).toLocaleDateString()}
                                         </td>
@@ -418,7 +687,9 @@ function Admin() {
                                         <td className="p-4">
                                             <button
                                                 type="button"
-                                                onClick={() => handleDeleteSession(session._id)}
+                                                onClick={() =>
+                                                    handleDeleteSession(session._id)
+                                                }
                                                 className="bg-red-100 hover:bg-red-200 text-red-700 px-4 py-2 rounded-lg font-medium"
                                             >
                                                 Delete
