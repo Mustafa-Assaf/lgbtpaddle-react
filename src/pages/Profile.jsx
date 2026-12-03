@@ -1,9 +1,89 @@
 
-import { useContext } from "react"
-import { AuthContext } from "../context/AuthContext"
+import { useContext, useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import axios from "axios";
+import { AuthContext } from "../context/AuthContext";
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 function Profile() {
-    const { user } = useContext(AuthContext)
+    const { user } = useContext(AuthContext);
+
+    const [upcomingBookings, setUpcomingBookings] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [errorMessage, setErrorMessage] = useState("");
+
+    useEffect(() => {
+        const token = localStorage.getItem("authToken");
+
+        Promise.all([
+            axios.get(`${API_URL}/bookings`, {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            }),
+            axios.get(`${API_URL}/sessions`)
+        ])
+            .then((responses) => {
+                const bookings = responses[0].data;
+                const sessions = responses[1].data;
+
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+
+                const playerBookings = [];
+
+                bookings.forEach((booking) => {
+                    const session = sessions.find((session) => {
+                        return session._id === booking.session;
+                    });
+
+                    if (!session || new Date(session.date) < today) {
+                        return;
+                    }
+
+                    const slot = session.slots.find((slot) => {
+                        return slot._id === booking.slotId;
+                    });
+
+                    if (!slot) {
+                        return;
+                    }
+
+                    if (
+                        slot.status === "cancelled" ||
+                        slot.status === "completed"
+                    ) {
+                        return;
+                    }
+
+                    playerBookings.push({
+                        ...booking,
+                        session,
+                        slot
+                    });
+                });
+
+                playerBookings.sort((a, b) => {
+                    const dateDifference =
+                        new Date(a.session.date) - new Date(b.session.date);
+
+                    if (dateDifference !== 0) {
+                        return dateDifference;
+                    }
+
+                    return a.slot.startTime.localeCompare(b.slot.startTime);
+                });
+
+                setUpcomingBookings(playerBookings);
+                setIsLoading(false);
+            })
+            .catch((error) => {
+                console.log("Error loading profile bookings:", error);
+                setErrorMessage("Unable to load your upcoming games.");
+                setIsLoading(false);
+            });
+    }, []);
 
     return (
         <div className="min-h-screen bg-gray-50 px-8 py-10">
@@ -19,6 +99,7 @@ function Profile() {
                 </p>
 
                 {/* Profile information */}
+
                 <div className="bg-white rounded-xl shadow-sm p-6 mb-8 flex items-center gap-5">
 
                     <div className="w-20 h-20 rounded-full bg-[#073B3A] text-white flex items-center justify-center text-3xl">
@@ -38,24 +119,34 @@ function Profile() {
                 </div>
 
                 {/* Statistics */}
+
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
 
                     <div className="bg-white rounded-xl shadow-sm p-6">
-                        <p className="text-gray-500 mb-2">Upcoming Games</p>
+                        <p className="text-gray-500 mb-2">
+                            Upcoming Games
+                        </p>
+
                         <h2 className="text-3xl font-bold text-[#073B3A]">
-                            0
+                            {isLoading ? "..." : upcomingBookings.length}
                         </h2>
                     </div>
 
                     <div className="bg-white rounded-xl shadow-sm p-6">
-                        <p className="text-gray-500 mb-2">Championship Rank</p>
+                        <p className="text-gray-500 mb-2">
+                            Championship Rank
+                        </p>
+
                         <h2 className="text-3xl font-bold text-[#073B3A]">
                             -
                         </h2>
                     </div>
 
                     <div className="bg-white rounded-xl shadow-sm p-6">
-                        <p className="text-gray-500 mb-2">Games Played</p>
+                        <p className="text-gray-500 mb-2">
+                            Games Played
+                        </p>
+
                         <h2 className="text-3xl font-bold text-[#073B3A]">
                             0
                         </h2>
@@ -63,23 +154,123 @@ function Profile() {
 
                 </div>
 
-                {/* Next game */}
-                <div className="bg-white rounded-xl shadow-sm p-6">
+                {/* Upcoming Games */}
+
+                <div className="bg-white rounded-xl shadow-sm p-6 mb-8">
 
                     <h2 className="text-xl font-bold text-gray-800 mb-4">
-                        Your Next Game
+                        Your Upcoming Games
                     </h2>
 
-                    <p className="text-gray-500">
-                        You don't have any upcoming games yet.
-                    </p>
+                    {isLoading && (
+                        <p className="text-gray-500">
+                            Loading your bookings...
+                        </p>
+                    )}
+
+                    {errorMessage && (
+                        <p className="text-red-500">
+                            {errorMessage}
+                        </p>
+                    )}
+
+                    {!isLoading && !errorMessage && upcomingBookings.length === 0 && (
+                        <p className="text-gray-500">
+                            You haven't booked any upcoming games yet.
+                        </p>
+                    )}
+
+                    <div className="space-y-4">
+
+                        {upcomingBookings.map((booking) => (
+
+                            <div
+                                key={booking._id}
+                                className="border border-gray-200 rounded-lg p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+                            >
+
+                                <div>
+                                    <h3 className="text-lg font-bold text-gray-800 mb-1">
+                                        {booking.session.club?.name || "Padel Session"}
+                                    </h3>
+
+                                    <p className="text-gray-500 text-sm mb-2">
+                                        {booking.session.club?.address ||
+                                            booking.session.club?.location ||
+                                            "Location unavailable"}
+                                    </p>
+
+                                    <p className="text-gray-700 font-medium">
+                                        {new Date(booking.session.date).toLocaleDateString(
+                                            "en-GB",
+                                            {
+                                                weekday: "short",
+                                                day: "numeric",
+                                                month: "short",
+                                                year: "numeric"
+                                            }
+                                        )}
+                                    </p>
+
+                                    <p className="text-[#0877B9] font-semibold mt-1">
+                                        {booking.slot.startTime} – {booking.slot.endTime}
+                                    </p>
+
+                                    <p className="text-gray-500 text-sm mt-1">
+                                        €{booking.session.price} per player
+                                    </p>
+                                </div>
+
+                                <Link
+                                    to={`/sessions/${booking.session._id}`}
+                                    className="bg-[#0877B9] hover:bg-[#06649D] text-white px-5 py-2 rounded-lg font-medium text-center transition-colors"
+                                >
+                                    View Game
+                                </Link>
+
+                            </div>
+
+                        ))}
+
+                    </div>
 
                 </div>
+
+                {/* Your Next Game */}
+
+                {!isLoading && upcomingBookings.length > 0 && (
+                    <div className="bg-white rounded-xl shadow-sm p-6">
+
+                        <h2 className="text-xl font-bold text-gray-800 mb-4">
+                            Your Next Game
+                        </h2>
+
+                        <p className="text-gray-800 font-semibold">
+                            {upcomingBookings[0].session.club?.name || "Padel Session"}
+                        </p>
+
+                        <p className="text-gray-500 mt-1">
+                            {new Date(upcomingBookings[0].session.date).toLocaleDateString(
+                                "en-GB",
+                                {
+                                    weekday: "long",
+                                    day: "numeric",
+                                    month: "long"
+                                }
+                            )}
+                        </p>
+
+                        <p className="text-[#0877B9] font-semibold mt-2">
+                            {upcomingBookings[0].slot.startTime} – {upcomingBookings[0].slot.endTime}
+                        </p>
+
+                    </div>
+                )}
 
             </div>
 
         </div>
-    )
+    );
 }
 
-export default Profile
+export default Profile;
